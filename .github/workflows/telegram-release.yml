@@ -1,0 +1,103 @@
+name: Telegram Release Announcement
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  announce:
+    if: github.event_name == 'workflow_dispatch' || (github.event.release.draft == false && github.event.release.prerelease == false)
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Post to official Telegram channel
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.request
+          import urllib.error
+          from urllib.parse import urlsplit
+
+          token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+          chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+          if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
+              raise SystemExit("Missing or invalid TELEGRAM_BOT_TOKEN secret.")
+          if chat.lower() != "@cineflixhg":
+              raise SystemExit("TELEGRAM_CHAT_ID must be @CineFlixHG.")
+
+          if os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch":
+              message = "✅ CineFlix Official — Telegram connection test\n\nThe automatic release announcement system is connected. This is a test, not a new APK release."
+          else:
+              with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as f:
+                  release = json.load(f)["release"]
+              if release.get("draft") or release.get("prerelease"):
+                  print("Skipping draft or prerelease.")
+                  raise SystemExit(0)
+
+              prefix = "/itsmebrow/CineFlix-Releases/releases/download/"
+              assets = []
+              for asset in release.get("assets", []):
+                  name = asset.get("name", "")
+                  url = asset.get("browser_download_url", "")
+                  parsed = urlsplit(url)
+                  if (name.lower().endswith(".apk") and asset.get("state") == "uploaded"
+                      and parsed.scheme == "https" and parsed.netloc == "github.com"
+                      and parsed.path.startswith(prefix) and not parsed.query and not parsed.fragment):
+                      assets.append(asset)
+              if not assets:
+                  print("No published APK attached. Announcement skipped.")
+                  raise SystemExit(0)
+
+              version = str(release.get("tag_name") or "New release")[:100]
+              notes = str(release.get("body") or "See release page for details.").strip()
+              if len(notes) > 1800:
+                  notes = notes[:1797] + "..."
+              downloads = []
+              for asset in assets[:3]:
+                  size = asset.get("size", 0)
+                  size_text = f" ({size / 1048576:.1f} MB)" if isinstance(size, int) and size > 0 else ""
+                  downloads.append(f'{asset["name"][:100]}{size_text}\n{asset["browser_download_url"]}')
+              release_url = "https://github.com/itsmebrow/CineFlix-Releases/releases"
+              message = (
+                  f"🎬 CineFlix — New Official Release\n\n"
+                  f"📱 Version: {version}\n\n"
+                  f"🆕 What's new\n{notes}\n\n"
+                  f"📥 Download APK\n" + "\n\n".join(downloads)
+                  + f"\n\nRelease history: {release_url}\n\n"
+                  "Install only official APKs.\n#CineFlix #Update"
+              )
+              if len(message.encode("utf-16-le")) // 2 > 3900:
+                  message = (
+                      f"🎬 CineFlix — New Official Release\n\n📱 Version: {version}\n\n"
+                      f"View changelog and download APK: {release_url}\n\n#CineFlix #Update"
+                  )
+
+          payload = json.dumps({
+              "chat_id": chat,
+              "text": message,
+              "link_preview_options": {"is_disabled": True}
+          }).encode("utf-8")
+          request = urllib.request.Request(
+              "https://api.telegram.org/bot" + token + "/sendMessage",
+              data=payload, headers={"Content-Type": "application/json"}, method="POST"
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=25) as response:
+                  result = json.load(response)
+              if result.get("ok") is not True:
+                  raise SystemExit("Telegram rejected the message. Check channel permissions.")
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"Telegram HTTP {error.code}. Check bot token and channel administrator permissions.") from None
+          except Exception:
+              raise SystemExit("Telegram request failed. Check connectivity before manually retrying.") from None
+          print("Telegram announcement sent successfully.")
+          PY
