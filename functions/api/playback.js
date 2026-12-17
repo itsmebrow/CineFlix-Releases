@@ -2,8 +2,8 @@ function allowedOrigins(value){return new Set(String(value||'').split(',').map(s
 export function cleanManifest(data,origins){
  const label=(v,n=100)=>typeof v==='string'?v.slice(0,n):'';
  const safe=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password&&origins.has(u.origin)?u.href:null}catch{return null}};
- const streams=(Array.isArray(data?.streams)?data.streams:[]).slice(0,30).map(s=>{const url=safe(s?.url),format=label(s?.format).toUpperCase(),height=Number(s?.height);return url&&['MP4','HLS'].includes(format)?{url,format,quality:label(s.quality,40)||format,height:Number.isInteger(height)&&height>0&&height<=4320?height:0}:null}).filter(Boolean).sort((a,b)=>b.height-a.height).slice(0,12);
- const captions=(Array.isArray(data?.captions)?data.captions:[]).slice(0,20).map(c=>{const url=safe(c?.url),lang=label(c?.lang,30);return url&&label(c?.format).toUpperCase()==='VTT'&&/^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$/.test(lang)?{url,lang,label:label(c.label)||lang}:null}).filter(Boolean);
+ const streams=(Array.isArray(data?.streams)?data.streams:[]).slice(0,30).map(s=>{const url=safe(s?.url),format=label(s?.format).toUpperCase(),height=Number(s?.height||(/^(\d{3,4})p$/i.exec(label(s?.quality))||[])[1]);return url&&['MP4','HLS'].includes(format)?{url,format,quality:label(s.quality,40)||format,height:Number.isInteger(height)&&height>0&&height<=4320?height:0}:null}).filter(Boolean).sort((a,b)=>b.height-a.height).slice(0,12);
+ const captions=(Array.isArray(data?.captions)?data.captions:[]).slice(0,20).map(c=>{const url=safe(c?.url),lang=label(c?.lang,30);return url&&label(c?.format).toUpperCase()==='VTT'&&/^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8})*$/.test(lang)?{url,lang,label:label(c.label||c.langName)||lang}:null}).filter(Boolean);
  return {title:label(data?.title,200),streams,captions};
 }
 export async function onRequestGet({request,env}){
