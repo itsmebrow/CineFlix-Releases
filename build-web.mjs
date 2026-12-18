@@ -6,4 +6,4 @@ const playerHtml=await readFile('dist/watch/player.html','utf8');for(const id of
 console.log('Dedicated web player assets checked');
 
 // Optional real app screenshots: root uploads are copied into the published site.
-for (const name of ["screenshot-home.webp","screenshot-movies.webp","screenshot-drama.webp","screenshot-details.webp","screenshot-player.webp"]) {try {await copyFile(name, 'dist/'+name); console.log('Published screenshot: '+name);} catch (err) {if(err.code!=='ENOENT') throw err; console.log('Screenshot not uploaded: '+name);}}
+for (const name of ["screenshot-home.webp","screenshot-movies.webp","screenshot-drama.webp","screenshot-details.webp","screenshot-player.webp","screenshot-tv-home.webp","screenshot-tv-movies.webp","screenshot-tv-series.webp","screenshot-tv-details.webp","screenshot-tv-player.webp","screenshot-tv-profile.webp","screenshot-tv-profiles.webp"]) {try {await copyFile(name, 'dist/'+name); console.log('Published screenshot: '+name);} catch (err) {if(err.code!=='ENOENT') throw err; console.log('Screenshot not uploaded: '+name);}}
