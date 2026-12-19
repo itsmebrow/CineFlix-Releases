@@ -1,7 +1,7 @@
 // Stream uploaded public release APKs through the CineFlix domain.
 const prefix='https://github.com/itsmebrow/CineFlix-Releases/releases/download/';
 const api='https://api.github.com/repos/itsmebrow/CineFlix-Releases/releases?per_page=30';
-const releaseSnapshot=[{"tag_name":"tv-2026.12.19.01","published_at":"2026-12-19T10:04:29Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.TV.2026.12.18.01.apk","state":"uploaded","size":47253106,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/tv-2026.12.19.01/CineFlix.TV.2026.12.18.01.apk","download_count":0}]},{"tag_name":"android-2026.12.15.02","published_at":"2026-12-18T17:42:22Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.2026.12.15.02.apk","state":"uploaded","size":16458405,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/android-2026.12.15.02/CineFlix.2026.12.15.02.apk","download_count":15}]}];
+const releaseSnapshot=[{"tag_name":"tv-2026.12.19.05","published_at":"2026-12-19T15:37:38Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix-TV-2026.12.18.01.apk","state":"uploaded","size":24514886,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/tv-2026.12.19.05/CineFlix-TV-2026.12.18.01.apk","download_count":0}]},{"tag_name":"android-2026.12.15.02","published_at":"2026-12-18T17:42:22Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.2026.12.15.02.apk","state":"uploaded","size":16458405,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/android-2026.12.15.02/CineFlix.2026.12.15.02.apk","download_count":32}]}];
 const cdnHosts=new Set(['release-assets.githubusercontent.com','objects.githubusercontent.com','github-releases.githubusercontent.com']);
 function classify(name){
   if(typeof name!=='string'||!/\.apk$/i.test(name)||/(?:^|[._-])(?:debug|unsigned|test)(?:[._-]|$)/i.test(name))return null;
@@ -35,9 +35,21 @@ export async function onRequest(context){
   const {request,params}=context;
   const kind=params.kind;
   if(request.method!=='GET')return error('Method not allowed',405);
-  if(!['android','tv','releases'].includes(kind))return error('Not found',404);
+  if(!['android','tv','releases','stats'].includes(kind))return error('Not found',404);
   try{
     if(kind==='releases')return await releases(context);
+    if(kind==='stats'){
+      const key=new Request(new URL('/download/stats',request.url));
+      const hit=await caches.default.match(key).catch(()=>null);
+      if(hit)return hit;
+      const upstream=await fetch('https://cineflix-c8515-default-rtdb.asia-southeast1.firebasedatabase.app/publicInstallStats.json',{redirect:'error',signal:AbortSignal.timeout(8000)});
+      if(!upstream.ok)throw Error('Install stats unavailable');
+      const value=await upstream.json();
+      if(!value||!Number.isSafeInteger(value.total)||value.total<0||value.total>1000000000||!Number.isSafeInteger(value.asOf)||value.asOf<=0||value.asOf>Date.now()+60000)return error('Install stats unavailable');
+      const result=Response.json({total:value.total,asOf:value.asOf},{headers:{'Cache-Control':'public, max-age=60','X-Content-Type-Options':'nosniff'}});
+      context.waitUntil(caches.default.put(key,result.clone()).catch(()=>{}));
+      return result;
+    }
     const target=kind==='android'?'phone':'tv';
     // The browser may supply the exact public release tag and APK name it displayed.
     // Constrain the request to a single public repository and reject non-APK/test assets.
