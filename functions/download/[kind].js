@@ -31,13 +31,37 @@ async function releases(context){
   return result;
 }
 function error(message,status=503){return new Response(message,{status,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});}
+// Durable counters are independent of release tags and deployment versions.
+async function downloadCounts(db){
+  if(!db)throw Error('Counter database not configured');
+  const {results}=await db.prepare('SELECT edition,historical_github,website_starts FROM website_download_counts').all();
+  const read=edition=>{
+    const row=results.find(r=>r.edition===edition);
+    if(!row||!Number.isSafeInteger(row.historical_github)||row.historical_github<0||!Number.isSafeInteger(row.website_starts)||row.website_starts<0||!Number.isSafeInteger(row.historical_github+row.website_starts))throw Error('Counter unavailable');
+    return {historical:row.historical_github,starts:row.website_starts,total:row.historical_github+row.website_starts};
+  };
+  const phone=read('phone'),tv=read('tv');
+  return {phone,tv,total:phone.total+tv.total,websiteStarts:phone.starts+tv.starts,historical:phone.historical+tv.historical};
+}
+async function recordDownloadStart(db,edition){
+  if(!db)return false;
+  const result=await db.prepare('UPDATE website_download_counts SET website_starts=website_starts+1 WHERE edition=?').bind(edition).run();
+  return result.success===true&&result.meta?.changes===1;
+}
+function isDownloadStart(request,upstream){
+  if(/prefetch|prerender/i.test((request.headers.get('Sec-Purpose')||'')+' '+(request.headers.get('Purpose')||'')))return false;
+  const range=request.headers.get('Range');
+  if(upstream.status===200)return !range||/^bytes=0-\d*$/i.test(range);
+  return upstream.status===206&&/^bytes=0-\d*$/i.test(range||'')&&/^bytes 0-/i.test(upstream.headers.get('Content-Range')||'');
+}
 export async function onRequest(context){
   const {request,params}=context;
   const kind=params.kind;
   if(request.method!=='GET')return error('Method not allowed',405);
-  if(!['android','tv','releases','stats'].includes(kind))return error('Not found',404);
+  if(!['android','tv','releases','stats','counts'].includes(kind))return error('Not found',404);
   try{
     if(kind==='releases')return await releases(context);
+    if(kind==='counts')return Response.json(await downloadCounts(context.env?.DOWNLOAD_DB),{headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
     if(kind==='stats'){
       const key=new Request(new URL('/download/stats',request.url));
       const hit=await caches.default.match(key).catch(()=>null);
@@ -93,6 +117,13 @@ export async function onRequest(context){
       const name=String(asset.name).replace(/[^A-Za-z0-9._-]/g,'_');
       const out=new Headers({'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="'+name+'"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
       for(const key of ['Content-Length','Content-Range','Accept-Ranges','ETag','Last-Modified']){const value=upstream.headers.get(key);if(value)out.set(key,value);}
+      // Count only an accepted download start, not button clicks, HEAD, errors or later byte ranges.
+      // Do not block APK delivery if analytics storage is temporarily unavailable.
+      if(isDownloadStart(request,upstream)){
+        try{
+          if(!await recordDownloadStart(context.env?.DOWNLOAD_DB,target))console.warn('Download counter unavailable');
+        }catch{console.warn('Download counter write failed');}
+      }
       return new Response(upstream.body,{status:upstream.status,headers:out});
     }
     return error('Too many download redirects');
