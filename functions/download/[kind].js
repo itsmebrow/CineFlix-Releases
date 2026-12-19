@@ -1,6 +1,7 @@
 // Stream uploaded public release APKs through the CineFlix domain.
 const prefix='https://github.com/itsmebrow/CineFlix-Releases/releases/download/';
 const api='https://api.github.com/repos/itsmebrow/CineFlix-Releases/releases?per_page=30';
+const releaseSnapshot=[{"tag_name":"android-2026.12.15.02","published_at":"2026-12-18T17:42:22Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.2026.12.15.02.apk","state":"uploaded","size":16458405,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/android-2026.12.15.02/CineFlix.2026.12.15.02.apk","download_count":11}]}];
 const cdnHosts=new Set(['release-assets.githubusercontent.com','objects.githubusercontent.com','github-releases.githubusercontent.com']);
 function classify(name){
   if(typeof name!=='string'||!/\.apk$/i.test(name)||/(?:^|[._-])(?:debug|unsigned|test)(?:[._-]|$)/i.test(name))return null;
@@ -47,7 +48,7 @@ export async function onRequest(context){
       if(!tag||!name||!/^[A-Za-z0-9._-]{1,150}$/.test(tag)||tag==='.'||tag==='..'||!/^[A-Za-z0-9._-]{1,200}$/.test(name)||classify(name)!==target)return error('Invalid release asset',400);
       asset={name,browser_download_url:prefix+tag+'/'+name};
     }else{
-      const list=await (await releases(context)).json();
+      const list=await releases(context).then(r=>r.json()).catch(()=>releaseSnapshot);
       for(const r of list){asset=r.assets.find(a=>classify(a.name)===target);if(asset)break;}
     }
     if(!asset)return error('No public APK available for this device.',404);
