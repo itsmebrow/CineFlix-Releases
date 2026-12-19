@@ -36,12 +36,20 @@ export async function onRequest(context){
   if(request.method!=='GET')return error('Method not allowed',405);
   if(!['android','tv','releases'].includes(kind))return error('Not found',404);
   try{
-    const metadata=await releases(context);
-    if(kind==='releases')return metadata;
-    const list=await metadata.json();
+    if(kind==='releases')return await releases(context);
     const target=kind==='android'?'phone':'tv';
+    // The browser may supply the exact public release tag and APK name it displayed.
+    // Constrain the request to a single public repository and reject non-APK/test assets.
+    const q=new URL(request.url).searchParams;
+    const tag=q.get('tag'),name=q.get('name');
     let asset;
-    for(const r of list){asset=r.assets.find(a=>classify(a.name)===target);if(asset)break;}
+    if(tag!==null||name!==null){
+      if(!tag||!name||!/^[A-Za-z0-9._-]{1,150}$/.test(tag)||tag==='.'||tag==='..'||!/^[A-Za-z0-9._-]{1,200}$/.test(name)||classify(name)!==target)return error('Invalid release asset',400);
+      asset={name,browser_download_url:prefix+tag+'/'+name};
+    }else{
+      const list=await (await releases(context)).json();
+      for(const r of list){asset=r.assets.find(a=>classify(a.name)===target);if(asset)break;}
+    }
     if(!asset)return error('No public APK available for this device.',404);
     let url=assetUrl(asset.browser_download_url);
     if(!url)return error('Invalid release asset');
