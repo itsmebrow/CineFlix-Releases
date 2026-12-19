@@ -1,7 +1,7 @@
 // Stream uploaded public release APKs through the CineFlix domain.
 const prefix='https://github.com/itsmebrow/CineFlix-Releases/releases/download/';
 const api='https://api.github.com/repos/itsmebrow/CineFlix-Releases/releases?per_page=30';
-const releaseSnapshot=[{"tag_name":"android-2026.12.15.02","published_at":"2026-12-18T17:42:22Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.2026.12.15.02.apk","state":"uploaded","size":16458405,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/android-2026.12.15.02/CineFlix.2026.12.15.02.apk","download_count":11}]}];
+const releaseSnapshot=[{"tag_name":"tv-2026.12.19.01","published_at":"2026-12-19T10:04:29Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.TV.2026.12.18.01.apk","state":"uploaded","size":47253106,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/tv-2026.12.19.01/CineFlix.TV.2026.12.18.01.apk","download_count":0}]},{"tag_name":"android-2026.12.15.02","published_at":"2026-12-18T17:42:22Z","draft":false,"prerelease":false,"assets":[{"name":"CineFlix.2026.12.15.02.apk","state":"uploaded","size":16458405,"browser_download_url":"https://github.com/itsmebrow/CineFlix-Releases/releases/download/android-2026.12.15.02/CineFlix.2026.12.15.02.apk","download_count":15}]}];
 const cdnHosts=new Set(['release-assets.githubusercontent.com','objects.githubusercontent.com','github-releases.githubusercontent.com']);
 function classify(name){
   if(typeof name!=='string'||!/\.apk$/i.test(name)||/(?:^|[._-])(?:debug|unsigned|test)(?:[._-]|$)/i.test(name))return null;
